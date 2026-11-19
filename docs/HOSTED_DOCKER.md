@@ -1,6 +1,8 @@
-# Hosted website with local Docker inference
+# Optional website with local Docker inference
 
-The production website at https://transcribe-chats.pages.dev uses the desktop
+**Production now uses [fully online transcription](HOSTED_ONLINE.md).** This document describes the optional desktop-only engine configuration.
+
+With local engine mode selected, the website uses the desktop
 transcription process on the computer where the browser is open:
 
 1. Audio/video is saved in the website's existing browser database.

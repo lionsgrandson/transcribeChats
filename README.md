@@ -3,7 +3,7 @@
 React/PWA for Hebrew and English transcription, meeting follow-ups, tasks, calendar, learning and conversation review. **`main` is the localhost application; `cloudflare` is the hosted release branch.** Cloudflare Pages deploys only `cloudflare`. Do not merge its hosted configuration back over desktop defaults.
 
 - **Desktop:** Python Faster-Whisper on NVIDIA CUDA, audio/video import, optional pyannote speaker separation, explicit Ollama or Gemini analysis, offline IndexedDB storage.
-- **Hosted (`cloudflare`):** the website connects to Docker on this computer for Hebrew Whisper transcription and Ollama analysis, using the desktop process. Keep Docker and Ollama running. Existing browser data and optional account sync remain available. See [hosted Docker setup](docs/HOSTED_DOCKER.md).
+- **Hosted (`cloudflare`):** open the website on any online device for hosted Hebrew Whisper transcription. No Docker or Ollama is needed, and this desktop can be off. Existing browser data and optional account sync remain available. See [online setup](docs/HOSTED_ONLINE.md).
 - **Shared:** editable transcript text and speaker labels, timestamp playback, searchable history, TXT/PDF/CSV exports, tasks with bulk actions, calendar, personal notes, CodeCrafter CRM, ChatGPT export/import, courses and interactive quizzes.
 
 See [implementation and verification report](docs/UNIFICATION_REPORT.md) and [branch reconciliation](docs/BRANCH_AUDIT.md).
@@ -37,11 +37,11 @@ docker exec transcribechats-transcription-worker-1 python -m unittest discover -
 
 ## Hosted setup
 
-The production application is **https://transcribe-chats.pages.dev/**. Pages follows the **`cloudflare`** release branch. Production now uses the same local Docker/Whisper and Ollama process as the desktop app. Follow [hosted Docker setup](docs/HOSTED_DOCKER.md) for startup, browser access, public build configuration and publication. The browser and Docker must run on the same computer. Existing private worker configuration stays in ignored `.env`; optional public account configuration stays in ignored `.env.production.local`.
+The production application is **https://transcribe-chats.pages.dev/**. Pages follows the **`cloudflare`** release branch. Production uses Cloudflare-hosted Whisper for Hebrew transcription from any online device. Follow [online setup](docs/HOSTED_ONLINE.md) for public build configuration, publication and verification. Neither the client device nor this desktop needs Docker running. Analysis is currently disabled and is not a release requirement. Existing private worker configuration stays in ignored `.env`; optional public account configuration stays in ignored `.env.production.local`.
 
-### Cloud-only deployment alternative
+### Hosted transcription configuration
 
-To build a website that uses remote inference instead of Docker, override the production engine explicitly:
+The production configuration selects remote inference:
 
 ```dotenv
 VITE_TRANSCRIPTION_ENGINE=cloud
@@ -51,7 +51,7 @@ VITE_RUNTIME_MODE=hosted
 
 This alternative requires a healthy Cloudflare Worker. The configuration in `wrangler.transcribe.jsonc` requires `AI`, `RATE_LIMITER`, `GEMINI_RATE_LIMITER`, and the `GEMINI_JOBS` SQLite Durable Object binding. Guest access is enabled by `ALLOW_GUEST_ACCESS=true`. Private configuration is `GEMINI_API_KEY` and `ALLOWED_ORIGIN`. Never put AI keys, Supabase service-role keys or Cloudflare tokens in `VITE_*`.
 
-Cloud-only Whisper accepts 8 MiB of audio per request. Docker mode supports the desktop audio/video limit and local speaker separation. The legacy independently deployed `transcribechats-whisper` service and its D1/R2/queue data must be preserved.
+Cloud-only Whisper accepts 8 MiB of audio per request. The optional [Docker mode](docs/HOSTED_DOCKER.md) supports the desktop audio/video limit and local speaker separation, but requires the browser and Docker on the same computer. The legacy independently deployed `transcribechats-whisper` service and its D1/R2/queue data must be preserved.
 
 Optional accounts retain their private databases and explicit cross-device sync. Set public `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and, if enabled, `VITE_TURNSTILE_SITE_KEY` to retain account access. Inference location does not change database selection.
 

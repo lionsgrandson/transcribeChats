@@ -11,6 +11,7 @@ interface ImportMetaEnv {
   readonly VITE_RUNTIME_MODE?: 'local' | 'hosted';
   readonly VITE_TRANSCRIPTION_ENGINE?: 'local-worker' | 'cloud';
   readonly VITE_DEFAULT_TRANSCRIPT_LANGUAGE?: 'auto' | 'he' | 'en' | 'mixed';
+  readonly VITE_ENABLE_HOSTED_ANALYSIS?: string;
 }
 
 interface ImportMeta {

@@ -10,6 +10,7 @@ export const localWorkerEnabled = import.meta.env.VITE_TRANSCRIPTION_ENGINE === 
   (!hostedRuntime && !import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim());
 export const cloudTranscription = !localWorkerEnabled && Boolean(import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim());
 export const cloudTranscriptionUrl = cloudTranscription ? import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim() : undefined;
+export const hostedAnalysisEnabled = import.meta.env.VITE_ENABLE_HOSTED_ANALYSIS !== 'false';
 
 export function requireLocalWorker(): void {
   if (!localWorkerEnabled) throw new Error('This action requires the local Docker engine. Open the local application or a website configured for that engine.');

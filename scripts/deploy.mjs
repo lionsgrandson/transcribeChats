@@ -40,6 +40,7 @@ const response = await fetch((localEngine ? process.env.VITE_WORKER_URL : proces
 const health = await response.json();
 if (!response.ok || health.status !== 'ready') throw new Error('The selected transcription engine must be ready before Pages publication.');
 if (localEngine && response.headers.get('access-control-allow-origin') !== 'https://transcribe-chats.pages.dev') throw new Error('Docker must allow the production website origin before publishing.');
-if (!localEngine && (health.gemini !== true || health.guestAccess !== true)) throw new Error('Guest transcription and Gemini must be ready before Pages publication.');
+if (!localEngine && health.guestAccess !== true) throw new Error('Guest transcription must be ready before Pages publication.');
+if (!localEngine && process.env.VITE_ENABLE_HOSTED_ANALYSIS !== 'false' && health.gemini !== true) throw new Error('Enabled hosted analysis must be ready before Pages publication.');
 wrangler(['pages', 'deploy', 'dist', '--project-name', 'transcribe-chats', '--branch', 'cloudflare', '--commit-hash', head]);
 runNode(['scripts/verify-deployment.mjs']);
