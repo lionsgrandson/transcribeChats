@@ -2,8 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { verifyBuild } from './verify-build.mjs';
 
-const required = ['VITE_CLOUD_TRANSCRIBE_URL'];
+const localEngine = process.env.VITE_TRANSCRIPTION_ENGINE === 'local-worker';
+const required = localEngine ? ['VITE_WORKER_URL'] : ['VITE_CLOUD_TRANSCRIBE_URL'];
 if (required.some((name) => !process.env[name]?.trim())) throw new Error('Set public hosted build configuration: ' + required.join(', '));
+if (localEngine) {
+  const worker = new URL(process.env.VITE_WORKER_URL);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(worker.hostname) || worker.protocol !== 'http:') throw new Error('The Docker website must use a local HTTP loopback worker.');
+}
 for (const name of ['VITE_SUPABASE_URL', 'VITE_CLOUD_TRANSCRIBE_URL'].filter((name) => process.env[name])) {
   const url = new URL(process.env[name]);
   if (url.protocol !== 'https:' || url.origin !== process.env[name].replace(/\/$/, '')) throw new Error(name + ' must be an HTTPS origin.');
@@ -27,9 +32,14 @@ npm(['ci']);
 npm(['run', 'check']);
 npm(['audit', '--audit-level=moderate']);
 verifyBuild();
-wrangler(['deploy', '--config', 'wrangler.transcribe.jsonc', '--keep-vars']);
-const response = await fetch(process.env.VITE_CLOUD_TRANSCRIBE_URL.replace(/\/$/, '') + '/health/ready');
+if (!localEngine) wrangler(['deploy', '--config', 'wrangler.transcribe.jsonc', '--keep-vars']);
+const response = await fetch((localEngine ? process.env.VITE_WORKER_URL : process.env.VITE_CLOUD_TRANSCRIBE_URL).replace(/\/$/, '') + '/health/ready', {
+  headers: localEngine ? { Origin: 'https://transcribe-chats.pages.dev' } : {},
+  signal: AbortSignal.timeout(15000),
+});
 const health = await response.json();
-if (!response.ok || health.status !== 'ready' || health.gemini !== true || health.guestAccess !== true) throw new Error('Guest transcription and Gemini must be ready before Pages publication.');
+if (!response.ok || health.status !== 'ready') throw new Error('The selected transcription engine must be ready before Pages publication.');
+if (localEngine && response.headers.get('access-control-allow-origin') !== 'https://transcribe-chats.pages.dev') throw new Error('Docker must allow the production website origin before publishing.');
+if (!localEngine && (health.gemini !== true || health.guestAccess !== true)) throw new Error('Guest transcription and Gemini must be ready before Pages publication.');
 wrangler(['pages', 'deploy', 'dist', '--project-name', 'transcribe-chats', '--branch', 'cloudflare', '--commit-hash', head]);
 runNode(['scripts/verify-deployment.mjs']);

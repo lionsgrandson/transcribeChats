@@ -1,3 +1,4 @@
+import { localWorkerEnabled } from '../services/runtime';
 import { MeetingFollowups } from '../components/MeetingFollowups';
 import { Check, Download, Edit3, FileText, MessageSquare, Play, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -44,7 +45,7 @@ export function TranscriptionDetailPage() {
   const summaryJobStatus = transcription?.summaryJobStatus;
   const summaryRetryAt = transcription?.summaryNextRetryAt;
   useEffect(() => {
-    if (!summaryJobId || !transcription || summaryJobStatus === 'ready' || summaryJobStatus === 'failed') return;
+    if (localWorkerEnabled || !summaryJobId || !transcription || summaryJobStatus === 'ready' || summaryJobStatus === 'failed') return;
     let stopped = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const schedule = (milliseconds: number) => {
@@ -127,13 +128,13 @@ export function TranscriptionDetailPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save correction.'); }
     finally { setSaving(false); }
   };
-  const runGeminiSummary = async () => {
+  const runSummary = async () => {
     if (!transcription || summarizing) return;
     setSummarizing(true);
     setError('');
-    if (!import.meta.env.VITE_CLOUD_TRANSCRIBE_URL && !import.meta.env.VITE_AI_API_URL) {
-      try { await store.runOllamaAnalysis(id, 'gemini'); }
-      catch (reason) { setError(reason instanceof Error ? reason.message : 'Gemini analysis failed.'); }
+    if (localWorkerEnabled) {
+      try { await store.runOllamaAnalysis(id, 'ollama'); }
+      catch (reason) { setError(reason instanceof Error ? reason.message : 'Ollama analysis failed.'); }
       finally { setSummarizing(false); }
       return;
     }
@@ -206,7 +207,7 @@ END UNTRUSTED TRANSCRIPT`;
       <div><span className="eyebrow"><FileText size={15} />{t('transcript')}</span><h1 dir="auto">{transcription.title}</h1><p>{formatDate(transcription.recordedAt)} · {segments.length} {t('transcript').toLowerCase()} segments</p></div>
       <div className="header-actions">
         <StatusBadge status={transcription.status} />
-        <Button variant="secondary" busy={summarizing} disabled={!segments.length || transcription.status !== 'ready' || Boolean(transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued'))} onClick={() => void runGeminiSummary()}><Sparkles size={16} />{store.settings.locale === 'he' ? 'סיכום וניתוח עם Gemini' : 'Analyze with Gemini'}</Button>
+        <Button variant="secondary" busy={summarizing} disabled={!segments.length || transcription.status !== 'ready' || (!localWorkerEnabled && Boolean(transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued')))} onClick={() => void runSummary()}><Sparkles size={16} />{localWorkerEnabled ? (store.settings.locale === 'he' ? 'סיכום וניתוח עם Ollama' : 'Analyze with Ollama') : (store.settings.locale === 'he' ? 'סיכום וניתוח עם Gemini' : 'Analyze with Gemini')}</Button>
         <Button variant="secondary" disabled={!segments.length} onClick={() => void exportToChatGpt()}><MessageSquare size={16} />{t('openInChatGPT')}</Button>
         <Button variant="secondary" onClick={() => exportText(transcription, segments, store.tItems(id))}><Download size={16} />TXT</Button>
         <Button variant="secondary" onClick={() => { try { printPdf(transcription, segments, store.tItems(id)); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not open PDF.'); } }}><Download size={16} />PDF</Button>
@@ -214,7 +215,7 @@ END UNTRUSTED TRANSCRIPT`;
       </div>
     </header>
     {error && <div role="alert" className="banner banner-error">{error}</div>}
-    {transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued') && <Card>
+    {!localWorkerEnabled && transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued') && <Card>
       <strong>{store.settings.locale === 'he' ? 'סיכום Gemini בתור' : 'Gemini summary queued'}</strong>
       <p dir="auto">{transcription.summaryJobStatus === 'waiting'
         ? (store.settings.locale === 'he' ? 'הגעת למגבלת השירות. הבקשה נשמרה ותתבצע שוב אוטומטית.' : 'Provider quota reached. Your request is saved and will retry automatically.')
@@ -222,7 +223,7 @@ END UNTRUSTED TRANSCRIPT`;
       {transcription.summaryNextRetryAt && Number.isFinite(Date.parse(transcription.summaryNextRetryAt)) && <p role="status">{store.settings.locale === 'he' ? 'ניסיון חוזר משוער בעוד' : 'Estimated next attempt in'} {Math.max(0, Math.ceil((Date.parse(transcription.summaryNextRetryAt) - currentTime) / 1000))} {store.settings.locale === 'he' ? 'שניות' : 'seconds'}. {store.settings.locale === 'he' ? 'זהו זמן ניסיון נוסף, לא התחייבות להשלמה.' : 'This is a retry time, not a guaranteed completion time.'}</p>}
       {transcription.summaryJobError && <p className="muted" dir="auto">{transcription.summaryJobError}</p>}
     </Card>}
-    {transcription.summaryJobStatus === 'failed' && <div role="alert" className="banner banner-error">{transcription.summaryJobError || 'Gemini summary could not be completed. You can try again or export to ChatGPT.'}</div>}
+    {!localWorkerEnabled && transcription.summaryJobStatus === 'failed' && <div role="alert" className="banner banner-error">{transcription.summaryJobError || 'Gemini summary could not be completed. You can try again or export to ChatGPT.'}</div>}
     {transcription.status === 'failed' && <Card>
       <strong>{t('failed')}</strong><p>{transcription.error || 'Transcription failed, but your audio is still saved locally.'}</p>
       <Button onClick={() => void store.retryTranscription(id).catch((reason) => setError(String(reason)))}><RotateCcw size={16} />{t('retry')}</Button>
@@ -239,7 +240,7 @@ END UNTRUSTED TRANSCRIPT`;
         {store.settings.locale === 'he' ? ' שניות' : ' seconds'}</p>
       <p className="muted">{store.settings.locale === 'he' ? 'אם המכסה עדיין מלאה, זמן ההמתנה יתארך. השלמה אינה מובטחת.' : 'If capacity is still unavailable, the wait may increase. Completion is not guaranteed.'}</p>
     </Card>}
-    {segments.length > 0 && <p className="muted" role="note">{store.settings.locale === 'he' ? 'סיכום Gemini שולח את תוכן התמלול לעיבוד בענן רק בלחיצה. פתיחה ב-ChatGPT מעתיקה את התמלול ללוח ואינה שולחת אותו אוטומטית.' : 'Gemini sends transcript text to Google only when requested. ChatGPT export copies text to your clipboard; paste it yourself.'}</p>}
+    {segments.length > 0 && <p className="muted" role="note">{localWorkerEnabled ? (store.settings.locale === 'he' ? 'התמלול והניתוח עם Ollama מתבצעים במחשב זה.' : 'Transcription and Ollama analysis run on this computer.') : store.settings.locale === 'he' ? 'סיכום Gemini שולח את תוכן התמלול לעיבוד בענן רק בלחיצה. פתיחה ב-ChatGPT מעתיקה את התמלול ללוח ואינה שולחת אותו אוטומטית.' : 'Gemini sends transcript text to Google only when requested. ChatGPT export copies text to your clipboard; paste it yourself.'}</p>}
     {transcription.summary && <Card className="summary-view transcription-summary-card">
       <h2>{store.settings.locale === 'he' ? 'סיכום וניתוח' : 'Summary & analysis'}</h2><p dir="auto">{transcription.summary}</p>
     </Card>}

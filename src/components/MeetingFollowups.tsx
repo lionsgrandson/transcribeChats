@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bot, Check, Plus, Sparkles, X } from 'lucide-react';
 import type { ExtractedItem, Transcription } from '../domain/types';
 import { useAppStore } from '../state/AppStore';
-import { cloudTranscription, hostedRuntime } from '../services/runtime';
+import { cloudTranscription, localWorkerEnabled } from '../services/runtime';
 import { createGeminiSummaryJob } from '../services/gemini';
 import { exportCsv } from '../services/exports';
 import { dateTimeInputValue, formatDate } from '../lib/format';
@@ -71,8 +71,8 @@ export function MeetingFollowups({ transcription }: { transcription: Transcripti
     {error && <p role="alert" className="banner banner-error">{error}</p>}
     <div className="workspace-actions">
       <Button variant="secondary" busy={busy} onClick={() => void run(() => store.runAnalysis(transcription.id))}>{he ? 'חילוץ מפורש ללא AI' : 'Extract explicit follow-ups'}</Button>
-      {!hostedRuntime && !cloudTranscription && <Button variant="secondary" disabled={busy} onClick={() => void run(() => store.runOllamaAnalysis(transcription.id))}><Bot size={16} />Analyze with Ollama</Button>}
-      {(cloudTranscription || import.meta.env.VITE_AI_API_URL) && <Button disabled={busy || Boolean(transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued'))} onClick={() => void run(gemini)}><Sparkles size={16} />{he ? 'ניתוח פגישה עם Gemini' : 'Analyze meeting with Gemini'}</Button>}
+      {localWorkerEnabled && <Button variant="secondary" disabled={busy} onClick={() => void run(() => store.runOllamaAnalysis(transcription.id))}><Bot size={16} />Analyze with Ollama</Button>}
+      {(!localWorkerEnabled && (cloudTranscription || import.meta.env.VITE_AI_API_URL)) && <Button disabled={busy || Boolean(transcription.summaryJobId && !['ready', 'failed'].includes(transcription.summaryJobStatus || 'queued'))} onClick={() => void run(gemini)}><Sparkles size={16} />{he ? 'ניתוח פגישה עם Gemini' : 'Analyze meeting with Gemini'}</Button>}
       <Button variant="secondary" onClick={() => setChatOpen(true)}>ChatGPT export / import</Button><Button variant="ghost" onClick={() => exportCsv(transcription, items)}>CSV</Button>
       <Button variant="secondary" onClick={() => setAdding(!adding)}><Plus size={16} />{he ? 'הוספת פריט' : 'Add item'}</Button>
     </div>

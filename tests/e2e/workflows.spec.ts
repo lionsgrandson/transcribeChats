@@ -129,6 +129,7 @@ test('Hebrew RTL navigation and mobile layout remain usable', async ({ page }) =
 });
 
 test('manual dated event appears in calendar and retains its local date on edit', async ({ page }) => {
+  const eventDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }) + 'T14:30';
   await createTranscript(page);
   await page.getByRole('button', { name: 'Add item', exact: true }).click();
   await page.getByLabel('Item type', { exact: true }).selectOption('event');
@@ -137,10 +138,10 @@ test('manual dated event appears in calendar and retains its local date on edit'
   const event = page.locator('.followup-card.kind-event');
   await expect(event).toBeVisible();
   await event.getByRole('button', { name: 'Edit', exact: true }).click();
-  await event.getByLabel('Event date and time', { exact: true }).fill('2026-10-15T14:30');
+  await event.getByLabel('Event date and time', { exact: true }).fill(eventDate);
   await event.getByRole('button', { name: 'Save', exact: true }).click();
   await event.getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(event.getByLabel('Event date and time', { exact: true })).toHaveValue('2026-10-15T14:30');
+  await expect(event.getByLabel('Event date and time', { exact: true })).toHaveValue(eventDate);
   await page.goto('/calendar');
   await expect(page.locator('.calendar-event').filter({ hasText: 'Synthetic calendar validation' })).toBeVisible();
   await page.reload();

@@ -230,6 +230,9 @@ def _analysis_prompt(transcript: str, schema: dict, conversation_date: datetime,
     quality = "\n".join(f"- {n}" for n in quality_notes) or "- No sanitizer warnings."
     return f"""Analyze this Hebrew/English conversation as a careful CRM/workspace analyst. Accuracy and evidence matter more than item count.
 
+LANGUAGE
+- Write summaries, item titles, bodies and uncertainty explanations in the main language of the transcript. For a Hebrew conversation, write these fields in Hebrew. Preserve JSON keys, enum values, names and technical terms exactly.
+
 CLASSIFICATION
 - TASK: only an explicit first-person commitment ("I will send it" / "אני אשלח") or a direct request/command ("please send", "can you call Dana?"). Never turn advice, wishes, predictions, explanations, or "you need to understand" into tasks.
 - EVENT/TIMELINE: a future meeting, call, appointment, visit, demo, launch, delivery, trip, flight or other dated occurrence belongs on the timeline even when phrased as a fact. "There is a meeting on Thursday" => event, NOT task. A request to arrange/schedule a meeting is a task; add an event only if the meeting itself is established.
@@ -278,6 +281,7 @@ Check every item:
 6. Source ids must exist in transcript. Summary must cover the whole conversation.
 7. Day/date without time uses 00:00 only as date anchor + `date-only` + explicit unknown-time warning.
 8. task/event => needs_review + confirmed=false; notes/takeaways => open + confirmed=false.
+9. Keep summary, titles, bodies and uncertainty explanations in the transcript's main language; use Hebrew for Hebrew conversations. Preserve JSON keys and enum values.
 
 Conversation date: {conversation_date.isoformat()}\nContext: {context}\nSchema: {json.dumps(schema, ensure_ascii=False)}\nDRAFT:\n{draft.model_dump_json()}\nTRANSCRIPT:\n{transcript}"""
 

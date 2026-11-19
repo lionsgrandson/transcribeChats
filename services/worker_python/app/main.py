@@ -8,6 +8,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .analysis import analyze as analyze_segments, analyze_sales as analyze_sales_segments
+from .browser_access import TrustedBrowserOriginMiddleware
 from .engine import diarization_available, model_loaded, pyannote_available, release_model, transcribe
 from .learning import (
     create_social_audit,
@@ -39,6 +40,7 @@ job_semaphore = asyncio.Semaphore(1)
 
 app = FastAPI(title="TranscribeChats Worker", version="0.12.0", docs_url="/docs")
 app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["*"])
+app.add_middleware(TrustedBrowserOriginMiddleware, allowed_origins=settings.origins)
 
 
 @app.get("/health/live", response_model=HealthResponse)

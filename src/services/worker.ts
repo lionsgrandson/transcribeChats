@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hostedRuntime, requireLocalWorker } from './runtime';
+import { cloudTranscriptionUrl, localWorkerEnabled, requireLocalWorker } from './runtime';
 import type { AnalysisResult, LanguageMode, TranscriptSegment } from '../domain/types';
 import { hostedAccessHeaders } from './hostedAccess';
 
@@ -51,7 +51,7 @@ export async function transcribeWithWorker(
 ): Promise<WorkerResult> {
   // Prefer Cloudflare Workers AI when the trusted, build-time hosted endpoint is set.
   // Never forward Supabase credentials to a user-editable worker URL.
-  const hostedUrl = import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim();
+  const hostedUrl = cloudTranscriptionUrl;
   if (hostedUrl) {
     if (file.size > 8 * 1024 * 1024) throw new Error('Hosted transcription supports audio up to 8 MiB. Compress or split the recording, or use the local engine.');
     if (!/\.(mp3|m4a|wav|webm|ogg|opus|flac|mpeg)$/i.test(filename)) throw new Error('Hosted transcription requires audio. Video uploads need the local engine.');
@@ -149,10 +149,10 @@ export async function transcribeWithWorker(
 }
 
 export async function checkWorker(workerUrl: string): Promise<boolean> {
-  if (hostedRuntime && !import.meta.env.VITE_CLOUD_TRANSCRIBE_URL) return false;
+  if (!localWorkerEnabled && !cloudTranscriptionUrl) return false;
   try {
-    const url = import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim() || workerUrl;
-    const response = await fetch(`${url.replace(/\/$/, '')}/health/ready`, { signal: AbortSignal.timeout(3000) });
+    const url = cloudTranscriptionUrl || workerUrl;
+    const response = await fetch(`${url.replace(/\/$/, '')}/health/ready`, { signal: AbortSignal.timeout(15000), cache: 'no-store' });
     return response.ok;
   } catch {
     return false;

@@ -1,12 +1,16 @@
-// One frontend: production on a remote origin never probes a user's localhost.
+// Website/account storage and inference location are independent. A hosted
+// release contacts localhost only when explicitly built for the Docker engine.
 export function isLocalOrigin(hostname: string = window.location.hostname): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' ||
     /^192\.168\./.test(hostname) || /^10\./.test(hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
 }
 
 export const hostedRuntime = import.meta.env.VITE_RUNTIME_MODE === 'hosted' || !isLocalOrigin();
-export const cloudTranscription = Boolean(import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim());
+export const localWorkerEnabled = import.meta.env.VITE_TRANSCRIPTION_ENGINE === 'local-worker' ||
+  (!hostedRuntime && !import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim());
+export const cloudTranscription = !localWorkerEnabled && Boolean(import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim());
+export const cloudTranscriptionUrl = cloudTranscription ? import.meta.env.VITE_CLOUD_TRANSCRIBE_URL?.trim() : undefined;
 
 export function requireLocalWorker(): void {
-  if (hostedRuntime || cloudTranscription) throw new Error('This action uses the desktop engine. Open the local application, or use the ChatGPT export and import tools here.');
+  if (!localWorkerEnabled) throw new Error('This action requires the local Docker engine. Open the local application or a website configured for that engine.');
 }

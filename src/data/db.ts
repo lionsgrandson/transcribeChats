@@ -81,7 +81,7 @@ export const defaultSettings: AppSettings = {
   id: 'settings',
   locale: 'en',
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-  languageMode: 'auto',
+  languageMode: import.meta.env.VITE_DEFAULT_TRANSCRIPT_LANGUAGE || 'auto',
   processingMode: 'local-worker',
   workerUrl: import.meta.env.VITE_WORKER_URL || 'http://localhost:8787',
   remindersEnabled: true,

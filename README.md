@@ -3,7 +3,7 @@
 React/PWA for Hebrew and English transcription, meeting follow-ups, tasks, calendar, learning and conversation review. **`main` is the localhost application; `cloudflare` is the hosted release branch.** Cloudflare Pages deploys only `cloudflare`. Do not merge its hosted configuration back over desktop defaults.
 
 - **Desktop:** Python Faster-Whisper on NVIDIA CUDA, audio/video import, optional pyannote speaker separation, explicit Ollama or Gemini analysis, offline IndexedDB storage.
-- **Hosted (`cloudflare`):** open the website and start immediately, without signing in, installing Docker or running Python. Cloudflare Workers AI handles speech and Gemini jobs run on the server. Data stays in this browser. An optional account enables private cloud sync; hosted pages never call localhost services.
+- **Hosted (`cloudflare`):** the website connects to Docker on this computer for Hebrew Whisper transcription and Ollama analysis, using the desktop process. Keep Docker and Ollama running. Existing browser data and optional account sync remain available. See [hosted Docker setup](docs/HOSTED_DOCKER.md).
 - **Shared:** editable transcript text and speaker labels, timestamp playback, searchable history, TXT/PDF/CSV exports, tasks with bulk actions, calendar, personal notes, CodeCrafter CRM, ChatGPT export/import, courses and interactive quizzes.
 
 See [implementation and verification report](docs/UNIFICATION_REPORT.md) and [branch reconciliation](docs/BRANCH_AUDIT.md).
@@ -37,24 +37,23 @@ docker exec transcribechats-transcription-worker-1 python -m unittest discover -
 
 ## Hosted setup
 
-The production application is **https://transcribe-chats.pages.dev/**. The Pages project is linked to `lionsgrandson/transcribeChats`, production branch **`cloudflare`**. This branch includes public `.env.production` defaults for the hosted backend. `npm run build` produces the web app; `npm run preview -- --port 4174` previews it without Docker or Python. Use `main` for the original localhost/Python workflow.
+The production application is **https://transcribe-chats.pages.dev/**. Pages follows the **`cloudflare`** release branch. Production now uses the same local Docker/Whisper and Ollama process as the desktop app. Follow [hosted Docker setup](docs/HOSTED_DOCKER.md) for startup, browser access, public build configuration and publication. The browser and Docker must run on the same computer. Existing private worker configuration stays in ignored `.env`; optional public account configuration stays in ignored `.env.production.local`.
 
-The only required **public** hosted build configuration is already in `.env.production`. Override it in Pages or an ignored `.env.production.local` when using a different Worker:
+### Cloud-only deployment alternative
+
+To build a website that uses remote inference instead of Docker, override the production engine explicitly:
 
 ```dotenv
+VITE_TRANSCRIPTION_ENGINE=cloud
 VITE_CLOUD_TRANSCRIBE_URL=https://transcribechats-unified.your-account.workers.dev
 VITE_RUNTIME_MODE=hosted
 ```
 
-Supabase is optional, for users who want cross-device sync. Set public `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and, if CAPTCHA is enabled, `VITE_TURNSTILE_SITE_KEY`. Allow the production origin in authentication redirects. The application and inference work without these settings; existing accounts and their private databases remain available when configured.
+This alternative requires a healthy Cloudflare Worker. The configuration in `wrangler.transcribe.jsonc` requires `AI`, `RATE_LIMITER`, `GEMINI_RATE_LIMITER`, and the `GEMINI_JOBS` SQLite Durable Object binding. Guest access is enabled by `ALLOW_GUEST_ACCESS=true`. Private configuration is `GEMINI_API_KEY` and `ALLOWED_ORIGIN`. Never put AI keys, Supabase service-role keys or Cloudflare tokens in `VITE_*`.
 
-The Worker in `wrangler.transcribe.jsonc` requires `AI`, `RATE_LIMITER`, `GEMINI_RATE_LIMITER`, and the `GEMINI_JOBS` SQLite Durable Object binding. Guest access is explicitly enabled by `ALLOW_GUEST_ACCESS=true`. Required private configuration is `GEMINI_API_KEY` and `ALLOWED_ORIGIN`. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` support optional accounts. Provision with `scripts/configure-hosted.mjs` only after loading trusted environment values; never put AI keys, Supabase service-role keys or Cloudflare tokens in `VITE_*`.
+Cloud-only Whisper accepts 8 MiB of audio per request. Docker mode supports the desktop audio/video limit and local speaker separation. The legacy independently deployed `transcribechats-whisper` service and its D1/R2/queue data must be preserved.
 
-Guest analysis jobs use a random browser capability stored locally, rather than a shared account. A different browser cannot retrieve them even with the same job ID. Submission limits apply to both the browser and Cloudflare's client-IP digest, so rotating tokens does not reset the IP limit. Existing provider quotas remain in force. Never copy the guest capability into shared logs or URLs.
-
-The new Worker name preserves an independently deployed legacy `transcribechats-whisper` service and its existing D1/R2/queue data. Do not remove that service as part of Git branch cleanup.
-
-Hosted Whisper accepts **8 MiB of audio** per request. Video downloading, YouTube/yt-dlp, acoustic diarization and Ollama use the desktop engine. Hosted study and conversation workspaces save source material and support ChatGPT structured import, quizzes and progress. Gemini meeting analysis is available on the transcript. These limitations are shown in the interface.
+Optional accounts retain their private databases and explicit cross-device sync. Set public `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and, if enabled, `VITE_TURNSTILE_SITE_KEY` to retain account access. Inference location does not change database selection.
 
 ## Persistence, recovery and synchronization
 
@@ -95,4 +94,4 @@ npm run deploy
 npm run verify:deployment
 ```
 
-The publisher rejects code that differs from `origin/cloudflare` and dirty tracked changes, checks the compiled output, deploys the unified Worker, verifies guest Whisper/Gemini readiness, and publishes `dist` to the `cloudflare` production branch. It preserves the legacy Worker and its secrets. `PUBLISH-CLOUDFLARE.cmd` loads ignored local production overrides; without overrides use `node --env-file=.env.production scripts/publish.mjs`.
+The publisher rejects code that differs from `origin/cloudflare` and dirty tracked changes, runs release checks, verifies the selected engine, and publishes `dist` to the `cloudflare` production branch. Docker releases verify local readiness and production CORS; cloud-only releases deploy and verify the unified Worker. It preserves the legacy Worker and its secrets. `PUBLISH-CLOUDFLARE.cmd` loads ignored local production overrides; without overrides use `node --env-file=.env.production scripts/publish.mjs`.

@@ -1,3 +1,5 @@
+name: transcribechats
+
 services:
   transcription-worker:
     build:
@@ -5,7 +7,7 @@ services:
       args:
         INSTALL_DIARIZATION: ${INSTALL_DIARIZATION:-true}
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     gpus: all
     environment:
       ASR_MODEL: ${ASR_MODEL:-large-v3}
@@ -25,7 +27,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:30b}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4173,http://127.0.0.1:4173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4173,http://127.0.0.1:4173,https://transcribe-chats.pages.dev}
     volumes:
       - transcription-models:/models
     restart: unless-stopped
