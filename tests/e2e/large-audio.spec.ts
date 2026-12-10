@@ -41,6 +41,7 @@ test('large WAV checkpoints a transcribed chunk and resumes after closing the ta
     }});
   });
   await page.goto('/new?mode=upload');
+  await page.locator('select:has(option[value="mixed"])').selectOption('en');
   await page.locator('input[type=file]').setInputFiles(fixture!);
   await expect(page.locator('.selected-file')).toBeVisible();
   await page.locator('.form-actions button.button-primary').click();
