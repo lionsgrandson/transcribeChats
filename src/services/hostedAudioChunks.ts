@@ -46,6 +46,21 @@ async function resampleWav(samples: Float32Array, rate: number): Promise<Blob> {
   return encodePcmWav(rendered.getChannelData(0));
 }
 
+/** Compressed recordings can be long even when below the request byte limit. */
+export async function needsHostedChunking(file: Blob): Promise<boolean> {
+  if (file.size > HOSTED_REQUEST_BYTES) return true;
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    return track !== null && track !== undefined && await track.computeDuration() > CHUNK_SECONDS;
+  } catch {
+    // Preserve the existing direct-upload path for short/unknown browser codecs.
+    return false;
+  } finally {
+    input.dispose();
+  }
+}
+
 /** Decode only a bounded window at a time; never arrayBuffer/decode the complete file. */
 export async function* hostedAudioChunks(file: Blob, startIndex = 0): AsyncGenerator<HostedAudioChunk> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -55,6 +70,7 @@ export async function* hostedAudioChunks(file: Blob, startIndex = 0): AsyncGener
     const end = await track.computeDuration();
     if (!Number.isFinite(end) || end <= 0) throw new Error('Could not determine the recording duration.');
     const totalMs = Math.round(end * 1000);
+    if (startIndex * CHUNK_SECONDS >= end) return;
     const sink = new AudioBufferSink(track);
     let index = startIndex;
     let rate = 0;
