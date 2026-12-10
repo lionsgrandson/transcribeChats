@@ -86,7 +86,15 @@ export interface TranscriptionNote {
   updatedAt: string;
 }
 
+export interface HostedChunkCheckpoint {
+  nextIndex: number;
+  durationMs: number;
+  detectedLanguages: string[];
+  segments: Omit<TranscriptSegment, 'transcriptionId'>[];
+}
+
 export interface LocalMediaAsset {
+  hostedCheckpoint?: HostedChunkCheckpoint;
   id: string;
   transcriptionId: string;
   filename: string;

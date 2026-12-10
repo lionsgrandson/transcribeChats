@@ -246,9 +246,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       }, async (jobId) => {
         await db.transcriptions.update(transcription.id, { jobId, status: 'processing', updatedAt: new Date().toISOString() });
         setTranscriptions((current) => current.map((value) => value.id === transcription.id ? { ...value, jobId, status: 'processing' } : value));
-      }, transcription.jobId, false);
+      }, transcription.jobId, false, media.hostedCheckpoint, async (checkpoint) => {
+        await db.transaction('rw', db.media, db.transcriptions, async () => {
+          await db.media.update(media.id, { hostedCheckpoint: checkpoint });
+          await db.transcriptions.update(transcription.id, { transcriptionRetryCount: 0 });
+        });
+      });
       const createdSegments = result.segments.map((segment) => ({ ...segment, transcriptionId: transcription.id }));
-      await db.transaction('rw', db.transcriptions, db.segments, async () => {
+      await db.transaction('rw', db.transcriptions, db.segments, db.media, async () => {
+        await db.media.update(media.id, { hostedCheckpoint: undefined });
         await db.segments.where('transcriptionId').equals(transcription.id).delete();
         if (createdSegments.length) await db.segments.bulkAdd(createdSegments);
         await db.transcriptions.update(transcription.id, {
@@ -262,13 +268,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       showToast('Transcription is ready.');
     } catch (reason) {
       if (reason instanceof TranscriptionRateLimitError) {
-        const attempts = (transcription.transcriptionRetryCount || 0) + 1;
+        const latest = await db.transcriptions.get(transcription.id);
+        const attempts = (latest?.transcriptionRetryCount || 0) + 1;
         if (attempts <= 12) {
           const backoffSeconds = Math.min(24 * 60 * 60, 60 * 2 ** Math.min(10, attempts - 1));
           const seconds = Math.max(backoffSeconds, reason.retryAfterSeconds);
           const retryAt = new Date(Date.now() + seconds * 1000).toISOString();
           await db.transcriptions.update(transcription.id, {
-            status: 'queued', progress: 0, stage: 'Waiting for speech-to-text quota',
+            status: 'queued', stage: 'Waiting for speech-to-text quota',
             error: reason.message, transcriptionRetryAt: retryAt,
             transcriptionRetryCount: attempts, updatedAt: new Date().toISOString()
           });
