@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { hostedRuntime, requireLocalWorker } from './runtime';
 import type { AnalysisResult, HostedChunkCheckpoint, LanguageMode, TranscriptSegment } from '../domain/types';
 import { supabase } from './supabase';
-import { HOSTED_REQUEST_BYTES, hostedAudioChunks } from './hostedAudioChunks';
+import { HOSTED_REQUEST_BYTES, hostedAudioChunks, needsHostedChunking } from './hostedAudioChunks';
 
 export const workerResponseSchema = z.object({
   duration_ms: z.number().nonnegative().optional(),
@@ -95,7 +95,7 @@ export async function transcribeWithWorker(
       text: segment.text, originalText: segment.text, language: segment.language,
       confidence: segment.confidence, edited: false
     }));
-    if (file.size <= HOSTED_REQUEST_BYTES && !existingCheckpoint) {
+    if (!existingCheckpoint && !await needsHostedChunking(file)) {
       await onProgress(15, 'Uploading audio securely');
       const parsed = await send(file, filename);
       await onProgress(95, 'Saving transcript locally');
