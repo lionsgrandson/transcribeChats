@@ -43,7 +43,7 @@ export function NewTranscriptionPage() {
   }, [recording, paused]);
   useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
 
-  const validMedia = (candidate: File) => candidate.type.startsWith('audio/') || candidate.type.startsWith('video/') || /\.(mp3|m4a|mp4|mov|wav|webm|mpeg)$/i.test(candidate.name);
+  const validMedia = (candidate: File) => candidate.type.startsWith('audio/') || candidate.type.startsWith('video/') || /\.(mp3|m4a|mp4|mov|wav|webm|mpeg|ogg|opus|flac)$/i.test(candidate.name);
   const selectFile = (candidate?: File) => {
     setError(undefined);
     if (!candidate) return;
