@@ -50,7 +50,6 @@ export function NewTranscriptionPage() {
     if (!candidate) return;
     if (!validMedia(candidate)) return setError(t('unsupportedFile'));
     if (cloudTranscription) {
-      if (candidate.size > 8 * 1024 * 1024) return setError('Hosted transcription accepts a maximum of 8 MiB of audio. Compress/split the recording.');
       if (!/\.(mp3|m4a|wav|webm|ogg|opus|flac|mpeg)$/i.test(candidate.name)) return setError('Hosted transcription supports audio only, not video.');
     } else if (candidate.size > 2 * 1024 * 1024 * 1024) return setError(t('fileTooLarge'));
     setFile(candidate);
@@ -132,7 +131,7 @@ export function NewTranscriptionPage() {
             <div className="record-actions">{!recording ? <Button onClick={() => void startRecording()}><Mic size={18} />{t('startRecording')}</Button> : <><Button variant="secondary" onClick={togglePause}>{paused ? <Play size={18} /> : <Pause size={18} />}{paused ? t('resume') : t('pause')}</Button><Button variant="danger" busy={busy} onClick={() => void stopRecording()}><Square size={17} />{t('stopRecording')}</Button></>}</div>
           </div>}
           {mode === 'upload' && <div className={`drop-zone ${dragging ? 'dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); selectFile(event.dataTransfer.files[0]); }}>
-            {file ? <div className="selected-file"><FileAudio size={34} /><div><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(1)} MB · {file.type || 'media'}</span></div><button type="button" className="icon-button" onClick={() => setFile(undefined)} aria-label="Remove file"><X /></button></div> : <><UploadCloud size={40} /><strong>{t('dropFile')}</strong><span>{cloudTranscription ? 'Audio only (MP3, M4A, WAV, WebM, OGG, FLAC), up to 8 MiB' : t('supportedFormats')}</span><label className="button button-secondary file-button">{t('chooseFile')}<input type="file" accept={cloudTranscription ? 'audio/*,.m4a,.mp3,.flac,.ogg,.opus' : 'audio/*,video/*,.mp3,.m4a,.mp4,.mov,.wav'} onChange={(event) => selectFile(event.target.files?.[0])} /></label></>}
+            {file ? <div className="selected-file"><FileAudio size={34} /><div><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(1)} MB · {file.type || 'media'}</span></div><button type="button" className="icon-button" onClick={() => setFile(undefined)} aria-label="Remove file"><X /></button></div> : <><UploadCloud size={40} /><strong>{t('dropFile')}</strong><span>{cloudTranscription ? 'Audio only (MP3, M4A, WAV, WebM, OGG, FLAC); long recordings are split automatically' : t('supportedFormats')}</span><label className="button button-secondary file-button">{t('chooseFile')}<input type="file" accept={cloudTranscription ? 'audio/*,.m4a,.mp3,.flac,.ogg,.opus' : 'audio/*,video/*,.mp3,.m4a,.mp4,.mov,.wav'} onChange={(event) => selectFile(event.target.files?.[0])} /></label></>}
           </div>}
           {mode === 'text' && <Field label={t('manualText')}><textarea className="manual-text" value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste a conversation or meeting notes…" dir="auto" /></Field>}
         </div>

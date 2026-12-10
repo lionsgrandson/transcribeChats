@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { cloudTranscriptionUrl, localWorkerEnabled, requireLocalWorker } from './runtime';
-import type { AnalysisResult, LanguageMode, TranscriptSegment } from '../domain/types';
+import type { AnalysisResult, HostedChunkCheckpoint, LanguageMode, TranscriptSegment } from '../domain/types';
 import { hostedAccessHeaders } from './hostedAccess';
+import { HOSTED_REQUEST_BYTES, hostedAudioChunks, needsHostedChunking } from './hostedAudioChunks';
 
 export const workerResponseSchema = z.object({
   duration_ms: z.number().nonnegative().optional(),
@@ -47,47 +48,81 @@ export async function transcribeWithWorker(
   onProgress: (progress: number, stage: string) => void | Promise<void>,
   onJobCreated: (jobId: string) => void | Promise<void>,
   existingJobId?: string,
-  runDefaultAnalysis = true
+  runDefaultAnalysis = true,
+  existingCheckpoint?: HostedChunkCheckpoint,
+  onChunkSaved?: (checkpoint: HostedChunkCheckpoint) => Promise<void>
 ): Promise<WorkerResult> {
   // Prefer Cloudflare Workers AI when the trusted, build-time hosted endpoint is set.
   // Never forward Supabase credentials to a user-editable worker URL.
   const hostedUrl = cloudTranscriptionUrl;
   if (hostedUrl) {
-    if (file.size > 8 * 1024 * 1024) throw new Error('Hosted transcription supports audio up to 8 MiB. Compress or split the recording, or use the local engine.');
     if (!/\.(mp3|m4a|wav|webm|ogg|opus|flac|mpeg)$/i.test(filename)) throw new Error('Hosted transcription requires audio. Video uploads need the local engine.');
-    const form = new FormData();
-    form.append('file', file, filename);
-    form.append('language_mode', languageMode);
-    form.append('context', context);
-    form.append('recorded_at', recordedAt);
-    await onProgress(15, 'Uploading audio securely');
-    const response = await fetch(`${hostedUrl.replace(/\/$/, '')}/v1/transcribe`, {
-      method: 'POST',
-      headers: await hostedAccessHeaders(),
-      body: form
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null) as { error?: string; retryAfterSeconds?: number } | null;
-      if (response.status === 429) {
-        const retry = Number(response.headers.get('Retry-After')) || body?.retryAfterSeconds || 60;
-        const safeRetry = Math.min(24 * 60 * 60, Math.max(60, Number.isFinite(retry) ? retry : 60));
-        throw new TranscriptionRateLimitError(safeRetry, body?.error || 'Transcription quota reached.');
+    const send = async (audio: Blob, name: string, chunked = false) => {
+      const form = new FormData();
+      form.append('file', audio, name);
+      form.append('language_mode', languageMode);
+      form.append('context', context);
+      form.append('recorded_at', recordedAt);
+      const response = await fetch(`${hostedUrl.replace(/\/$/, '')}/v1/transcribe`, {
+        method: 'POST',
+        headers: await hostedAccessHeaders(),
+        body: form
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string; retryAfterSeconds?: number } | null;
+        if (response.status === 429) {
+          const retry = Number(response.headers.get('Retry-After')) || body?.retryAfterSeconds || 60;
+          const safeRetry = Math.min(24 * 60 * 60, Math.max(60, Number.isFinite(retry) ? retry : 60));
+          throw new TranscriptionRateLimitError(safeRetry, body?.error || 'Transcription quota reached.');
+        }
+        // The existing Worker returns 422 when inference returns no text. A silent
+        // interval in a long recording is valid; other failures remain retryable.
+        if (chunked && response.status === 422 && body?.error === 'No speech detected or transcription failed.') {
+          return workerResponseSchema.parse({ segments: [], detected_languages: [] });
+        }
+        throw new Error(body?.error || `Hosted transcription failed (HTTP ${response.status}).`);
       }
-      throw new Error(body?.error || `Hosted transcription failed (HTTP ${response.status}).`);
-    }
-    await onProgress(95, 'Saving transcript locally');
-    const parsed = workerResponseSchema.parse(await response.json());
-    return {
-      durationMs: parsed.duration_ms,
-      detectedLanguages: parsed.detected_languages,
-      segments: parsed.segments.map((segment) => ({
-        id: segment.id || crypto.randomUUID(), sequenceNo: segment.sequence_no,
-        speakerLabel: segment.speaker_label, startMs: segment.start_ms, endMs: segment.end_ms,
-        text: segment.text, originalText: segment.text, language: segment.language,
-        confidence: segment.confidence, edited: false
-      })),
-      analysis: (parsed.analysis ?? undefined) as AnalysisResult | undefined
+      return workerResponseSchema.parse(await response.json());
     };
+    const mapSegments = (parsed: z.infer<typeof workerResponseSchema>, offset = 0, sequenceOffset = 0) => parsed.segments.map((segment, index) => ({
+      id: segment.id || crypto.randomUUID(), sequenceNo: sequenceOffset + index,
+      speakerLabel: segment.speaker_label, startMs: offset + segment.start_ms, endMs: offset + segment.end_ms,
+      text: segment.text, originalText: segment.text, language: segment.language,
+      confidence: segment.confidence, edited: false
+    }));
+    if (!existingCheckpoint && !await needsHostedChunking(file)) {
+      await onProgress(15, 'Uploading audio securely');
+      const parsed = await send(file, filename);
+      await onProgress(95, 'Saving transcript locally');
+      return { durationMs: parsed.duration_ms, detectedLanguages: parsed.detected_languages, segments: mapSegments(parsed),
+        analysis: (parsed.analysis ?? undefined) as AnalysisResult | undefined };
+    }
+
+    // A hosted job ID marks a browser-resumable job, not a server-side queue.
+    if (!existingJobId) await onJobCreated('hosted-chunks:' + crypto.randomUUID());
+    let checkpoint: HostedChunkCheckpoint = existingCheckpoint ?? { nextIndex: 0, durationMs: 0, detectedLanguages: [], segments: [] };
+    await onProgress(15, 'Preparing large recording');
+    for await (const chunk of hostedAudioChunks(file, checkpoint.nextIndex)) {
+      if (chunk.audio.size > HOSTED_REQUEST_BYTES) throw new Error('Internal audio chunk exceeds the hosted request limit.');
+      await onProgress(Math.min(94, 15 + 79 * chunk.startMs / chunk.totalMs), `Transcribing audio part ${chunk.index + 1}`);
+      const parsed = await send(chunk.audio, `part-${chunk.index + 1}.wav`, true);
+      const mapped = mapSegments(parsed, chunk.startMs, checkpoint.segments.length).map(segment => ({
+        ...segment,
+        startMs: Math.max(chunk.startMs, Math.min(chunk.endMs, segment.startMs)),
+        endMs: Math.max(chunk.startMs, Math.min(chunk.endMs, segment.endMs))
+      }));
+      checkpoint = {
+        nextIndex: chunk.index + 1,
+        durationMs: chunk.totalMs,
+        detectedLanguages: [...new Set([...checkpoint.detectedLanguages, ...parsed.detected_languages])],
+        segments: [...checkpoint.segments, ...mapped]
+      };
+      await onChunkSaved?.(checkpoint);
+      await onProgress(Math.min(94, 15 + 79 * chunk.endMs / chunk.totalMs), `Saved audio part ${chunk.index + 1}`);
+    }
+    if (!checkpoint.segments.length) throw new Error('No speech detected in the recording.');
+    await onProgress(95, 'Saving transcript locally');
+    return { durationMs: checkpoint.durationMs, detectedLanguages: checkpoint.detectedLanguages, segments: checkpoint.segments };
   }
   requireLocalWorker();
   const baseUrl = workerUrl.replace(/\/$/, '');

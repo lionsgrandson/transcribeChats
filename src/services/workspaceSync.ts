@@ -42,7 +42,7 @@ export async function localWorkspaceSnapshot(userId: string): Promise<WorkspaceS
     db.transcriptions.toArray(), db.segments.toArray(), db.items.toArray(), db.notes.toArray(), db.studyEntries.toArray(), db.socialAudits.toArray(), db.media.toArray(), db.remoteMedia.toArray()
   ]);
   const manifests = new Map(remoteMedia.map((asset) => [asset.id, asset]));
-  media.forEach(({ blob, ...asset }) => { void blob; manifests.set(asset.id, { ...asset, storagePath: `${userId}/${asset.transcriptionId}/${asset.id}` }); });
+  media.forEach(({ blob, hostedCheckpoint, ...asset }) => { void blob; void hostedCheckpoint; manifests.set(asset.id, { ...asset, storagePath: `${userId}/${asset.transcriptionId}/${asset.id}` }); });
   return { schemaVersion: 1, transcriptions, segments, items, notes, studyEntries, socialAudits,
     media: [...manifests.values()] };
 }
