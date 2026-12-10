@@ -81,7 +81,7 @@ export async function* hostedAudioChunks(file: Blob, startIndex = 0): AsyncGener
       const startMs = index * CHUNK_SECONDS * 1000;
       return { index, startMs, endMs: Math.min(totalMs, startMs + Math.round(length * 1000 / rate)), totalMs, audio: await resampleWav(pcm.subarray(0, length), rate) };
     };
-    for await (const { buffer, timestamp } of sink.buffers(startIndex * CHUNK_SECONDS)) {
+    for await (const { buffer, timestamp } of sink.buffers(Math.max(0, startIndex * CHUNK_SECONDS - 1))) {
       if (!rate) {
         rate = buffer.sampleRate;
         frames = Math.round(rate * CHUNK_SECONDS);
